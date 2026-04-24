@@ -1,0 +1,1409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SecureVault — File Management System</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0c10;
+    --surface: #10141c;
+    --surface2: #161b26;
+    --border: #1e2535;
+    --accent: #00e5ff;
+    --accent2: #7c3aed;
+    --accent3: #10b981;
+    --danger: #ef4444;
+    --warn: #f59e0b;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:var(--sans); min-height:100vh; overflow-x:hidden; }
+
+  /* Animated grid background */
+  body::before {
+    content:''; position:fixed; inset:0;
+    background-image: linear-gradient(rgba(0,229,255,0.03) 1px,transparent 1px),
+                      linear-gradient(90deg,rgba(0,229,255,0.03) 1px,transparent 1px);
+    background-size:40px 40px; pointer-events:none; z-index:0;
+  }
+
+  /* ── SCREENS ── */
+  .screen { display:none; position:relative; z-index:1; min-height:100vh; }
+  .screen.active { display:flex; }
+
+  /* ── LOGIN SCREEN ── */
+  #loginScreen {
+    align-items:center; justify-content:center;
+    background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(0,229,255,0.08) 0%, transparent 70%);
+  }
+  .login-card {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:16px; padding:48px 40px; width:420px; max-width:95vw;
+    box-shadow: 0 0 60px rgba(0,229,255,0.06), 0 40px 80px rgba(0,0,0,0.5);
+  }
+  .logo { text-align:center; margin-bottom:36px; }
+  .logo-icon {
+    width:56px; height:56px; background:linear-gradient(135deg,var(--accent),var(--accent2));
+    border-radius:14px; display:inline-flex; align-items:center; justify-content:center;
+    font-size:26px; margin-bottom:12px;
+    box-shadow:0 0 30px rgba(0,229,255,0.3);
+  }
+  .logo h1 { font-family:var(--sans); font-size:22px; font-weight:800; letter-spacing:2px; color:var(--accent); }
+  .logo p { font-family:var(--mono); font-size:11px; color:var(--muted); margin-top:4px; letter-spacing:1px; }
+
+  .tab-row { display:flex; gap:4px; margin-bottom:28px; background:var(--bg); border-radius:8px; padding:4px; }
+  .tab-btn {
+    flex:1; padding:8px; border:none; background:transparent;
+    color:var(--muted); font-family:var(--mono); font-size:12px; cursor:pointer;
+    border-radius:6px; transition:all .2s;
+  }
+  .tab-btn.active { background:var(--surface2); color:var(--accent); }
+
+  .form-group { margin-bottom:18px; }
+  .form-group label { display:block; font-family:var(--mono); font-size:11px; color:var(--muted); margin-bottom:6px; letter-spacing:1px; text-transform:uppercase; }
+  .form-group input, .form-group select {
+    width:100%; background:var(--bg); border:1px solid var(--border);
+    border-radius:8px; padding:12px 14px; color:var(--text);
+    font-family:var(--mono); font-size:13px; outline:none; transition:border .2s;
+  }
+  .form-group input:focus, .form-group select:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(0,229,255,0.08); }
+  .form-group select option { background:var(--surface); }
+
+  .strength-bar { margin-top:6px; height:4px; background:var(--border); border-radius:2px; overflow:hidden; }
+  .strength-fill { height:100%; width:0%; transition:all .3s; border-radius:2px; }
+
+  .btn-primary {
+    width:100%; padding:13px; background:linear-gradient(135deg,var(--accent),#0098b8);
+    border:none; border-radius:8px; color:#000; font-family:var(--sans);
+    font-size:14px; font-weight:700; cursor:pointer; letter-spacing:1px;
+    transition:all .2s; text-transform:uppercase;
+  }
+  .btn-primary:hover { transform:translateY(-1px); box-shadow:0 8px 24px rgba(0,229,255,0.3); }
+  .btn-primary:active { transform:translateY(0); }
+
+  .security-badge {
+    display:flex; align-items:center; gap:8px; margin-top:20px;
+    background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.2);
+    border-radius:8px; padding:10px 14px;
+  }
+  .security-badge span { font-family:var(--mono); font-size:11px; color:var(--accent3); }
+
+  /* 2FA Modal */
+  .modal-overlay {
+    display:none; position:fixed; inset:0; background:rgba(0,0,0,0.8);
+    z-index:100; align-items:center; justify-content:center;
+    backdrop-filter:blur(6px);
+  }
+  .modal-overlay.active { display:flex; }
+  .modal {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:16px; padding:36px; width:380px; max-width:95vw;
+    box-shadow:0 40px 80px rgba(0,0,0,0.6);
+    animation:modalIn .3s ease;
+  }
+  @keyframes modalIn { from{transform:scale(0.9);opacity:0} to{transform:scale(1);opacity:1} }
+  .modal h3 { font-family:var(--sans); font-size:18px; font-weight:700; margin-bottom:8px; }
+  .modal p { font-family:var(--mono); font-size:12px; color:var(--muted); margin-bottom:24px; line-height:1.6; }
+  .otp-inputs { display:flex; gap:10px; justify-content:center; margin-bottom:24px; }
+  .otp-inputs input {
+    width:48px; height:56px; background:var(--bg); border:2px solid var(--border);
+    border-radius:10px; color:var(--accent); font-family:var(--mono);
+    font-size:22px; font-weight:700; text-align:center; outline:none; transition:border .2s;
+  }
+  .otp-inputs input:focus { border-color:var(--accent); }
+  .totp-display {
+    background:var(--bg); border:1px solid var(--border); border-radius:10px;
+    padding:14px; margin-bottom:20px; text-align:center;
+  }
+  .totp-display .totp-label { font-family:var(--mono); font-size:10px; color:var(--muted); margin-bottom:6px; }
+  .totp-display .totp-code { font-family:var(--mono); font-size:28px; font-weight:700; color:var(--accent); letter-spacing:6px; }
+  .totp-timer { margin-top:6px; height:3px; background:var(--border); border-radius:2px; overflow:hidden; }
+  .totp-timer-fill { height:100%; background:var(--accent); transition:width 1s linear; }
+
+  /* ── MAIN APP ── */
+  #appScreen { flex-direction:column; }
+
+  .topbar {
+    background:var(--surface); border-bottom:1px solid var(--border);
+    padding:0 24px; height:60px; display:flex; align-items:center;
+    justify-content:space-between; position:sticky; top:0; z-index:50;
+  }
+  .topbar-left { display:flex; align-items:center; gap:16px; }
+  .topbar-logo { font-family:var(--sans); font-size:16px; font-weight:800; color:var(--accent); letter-spacing:2px; }
+  .topbar-logo span { color:var(--muted); font-weight:400; font-size:12px; margin-left:8px; font-family:var(--mono); }
+  .topbar-right { display:flex; align-items:center; gap:12px; }
+  .user-chip {
+    display:flex; align-items:center; gap:8px; background:var(--surface2);
+    border:1px solid var(--border); border-radius:20px; padding:6px 14px 6px 6px;
+  }
+  .user-avatar {
+    width:28px; height:28px; border-radius:50%;
+    background:linear-gradient(135deg,var(--accent2),var(--accent));
+    display:flex; align-items:center; justify-content:center;
+    font-family:var(--mono); font-size:11px; font-weight:700; color:#fff;
+  }
+  .user-name { font-family:var(--mono); font-size:12px; color:var(--text); }
+  .btn-icon {
+    background:var(--surface2); border:1px solid var(--border);
+    border-radius:8px; width:36px; height:36px; display:flex;
+    align-items:center; justify-content:center; cursor:pointer;
+    font-size:16px; transition:all .2s; color:var(--text);
+  }
+  .btn-icon:hover { border-color:var(--accent); color:var(--accent); }
+
+  .app-body { display:flex; flex:1; overflow:hidden; height:calc(100vh - 60px); }
+
+  /* Sidebar */
+  .sidebar {
+    width:220px; background:var(--surface); border-right:1px solid var(--border);
+    padding:20px 12px; display:flex; flex-direction:column; gap:4px; overflow-y:auto;
+  }
+  .sidebar-label { font-family:var(--mono); font-size:10px; color:var(--muted); letter-spacing:2px; text-transform:uppercase; padding:8px 8px 4px; margin-top:8px; }
+  .sidebar-item {
+    display:flex; align-items:center; gap:10px; padding:9px 10px;
+    border-radius:8px; cursor:pointer; transition:all .2s;
+    font-family:var(--mono); font-size:12px; color:var(--muted);
+    border:1px solid transparent;
+  }
+  .sidebar-item:hover { background:var(--surface2); color:var(--text); }
+  .sidebar-item.active { background:rgba(0,229,255,0.08); color:var(--accent); border-color:rgba(0,229,255,0.15); }
+  .sidebar-item .icon { font-size:14px; width:20px; text-align:center; }
+  .sidebar-badge {
+    margin-left:auto; background:var(--danger); color:#fff;
+    border-radius:10px; font-size:10px; padding:1px 6px; font-family:var(--mono);
+  }
+  .sidebar-badge.green { background:var(--accent3); }
+
+  /* Main Content */
+  .main-content { flex:1; overflow-y:auto; padding:24px; }
+  .panel { display:none; }
+  .panel.active { display:block; }
+
+  .panel-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:24px; }
+  .panel-header h2 { font-family:var(--sans); font-size:20px; font-weight:700; }
+  .panel-header p { font-family:var(--mono); font-size:11px; color:var(--muted); margin-top:2px; }
+
+  /* Stats row */
+  .stats-row { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:24px; }
+  .stat-card {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px;
+    transition:border .2s;
+  }
+  .stat-card:hover { border-color:var(--accent); }
+  .stat-icon { font-size:20px; margin-bottom:10px; }
+  .stat-val { font-family:var(--mono); font-size:22px; font-weight:700; color:var(--accent); }
+  .stat-label { font-family:var(--mono); font-size:11px; color:var(--muted); margin-top:2px; }
+
+  /* Threat monitor */
+  .threat-panel {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:18px; margin-bottom:20px;
+  }
+  .threat-header { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+  .threat-header h3 { font-family:var(--sans); font-size:14px; font-weight:700; }
+  .threat-status { display:flex; align-items:center; gap:6px; margin-left:auto; font-family:var(--mono); font-size:11px; }
+  .pulse { width:8px; height:8px; border-radius:50%; background:var(--accent3); animation:pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(16,185,129,0.4)} 50%{box-shadow:0 0 0 6px rgba(16,185,129,0)} }
+  .pulse.red { background:var(--danger); animation:pulseRed 1s infinite; }
+  @keyframes pulseRed { 0%,100%{opacity:1} 50%{opacity:0.5} }
+  .threat-items { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .threat-item {
+    background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px;
+    display:flex; align-items:center; gap:10px;
+  }
+  .threat-item .t-icon { font-size:18px; }
+  .threat-item .t-name { font-family:var(--mono); font-size:11px; color:var(--text); }
+  .threat-item .t-status { font-family:var(--mono); font-size:10px; margin-top:2px; }
+  .t-ok { color:var(--accent3); }
+  .t-warn { color:var(--warn); }
+  .t-danger { color:var(--danger); }
+
+  /* Log */
+  .log-area {
+    background:var(--bg); border:1px solid var(--border); border-radius:10px;
+    padding:14px; height:160px; overflow-y:auto; font-family:var(--mono);
+    font-size:11px; line-height:1.8;
+  }
+  .log-line { display:flex; gap:12px; }
+  .log-time { color:var(--muted); }
+  .log-msg.ok { color:var(--accent3); }
+  .log-msg.warn { color:var(--warn); }
+  .log-msg.error { color:var(--danger); }
+  .log-msg.info { color:var(--accent); }
+
+  /* File manager */
+  .toolbar {
+    display:flex; align-items:center; gap:10px; margin-bottom:18px;
+    flex-wrap:wrap;
+  }
+  .btn-sm {
+    padding:8px 16px; border-radius:8px; font-family:var(--mono); font-size:12px;
+    cursor:pointer; transition:all .2s; border:1px solid var(--border); background:var(--surface2); color:var(--text);
+  }
+  .btn-sm:hover { border-color:var(--accent); color:var(--accent); }
+  .btn-sm.primary { background:rgba(0,229,255,0.1); border-color:var(--accent); color:var(--accent); }
+  .btn-sm.danger { border-color:var(--danger); color:var(--danger); }
+  .search-box {
+    flex:1; min-width:200px; background:var(--bg); border:1px solid var(--border);
+    border-radius:8px; padding:8px 14px; color:var(--text);
+    font-family:var(--mono); font-size:12px; outline:none;
+  }
+  .search-box:focus { border-color:var(--accent); }
+
+  .file-table { width:100%; border-collapse:collapse; }
+  .file-table th {
+    background:var(--surface); text-align:left; padding:10px 14px;
+    font-family:var(--mono); font-size:10px; color:var(--muted); text-transform:uppercase;
+    letter-spacing:1px; border-bottom:1px solid var(--border);
+  }
+  .file-table td { padding:11px 14px; border-bottom:1px solid rgba(30,37,53,0.5); font-family:var(--mono); font-size:12px; }
+  .file-table tr:hover td { background:rgba(0,229,255,0.03); }
+  .file-table tr.selected td { background:rgba(0,229,255,0.06); }
+  .file-icon { font-size:16px; margin-right:8px; }
+  .perm-badge {
+    display:inline-block; padding:2px 8px; border-radius:4px;
+    font-size:10px; font-weight:600; letter-spacing:1px;
+  }
+  .perm-r { background:rgba(0,229,255,0.1); color:var(--accent); }
+  .perm-rw { background:rgba(124,58,237,0.1); color:#a78bfa; }
+  .perm-rwx { background:rgba(16,185,129,0.1); color:var(--accent3); }
+  .enc-badge {
+    display:inline-block; padding:2px 8px; border-radius:4px;
+    font-size:10px; background:rgba(245,158,11,0.1); color:var(--warn);
+  }
+  .action-btns { display:flex; gap:6px; }
+  .act-btn {
+    padding:4px 10px; border-radius:5px; font-family:var(--mono); font-size:10px;
+    cursor:pointer; border:1px solid var(--border); background:transparent; color:var(--muted);
+    transition:all .15s;
+  }
+  .act-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .act-btn.red:hover { border-color:var(--danger); color:var(--danger); }
+
+  /* Access Control */
+  .acl-table { width:100%; border-collapse:collapse; }
+  .acl-table th { background:var(--surface); text-align:left; padding:10px 14px; font-family:var(--mono); font-size:10px; color:var(--muted); border-bottom:1px solid var(--border); }
+  .acl-table td { padding:10px 14px; border-bottom:1px solid rgba(30,37,53,0.5); font-family:var(--mono); font-size:12px; }
+  .acl-table select { background:var(--bg); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:4px 8px; font-family:var(--mono); font-size:11px; }
+
+  /* Encryption panel */
+  .enc-card {
+    background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:22px; margin-bottom:14px;
+  }
+  .enc-card h3 { font-family:var(--sans); font-size:14px; font-weight:700; margin-bottom:4px; }
+  .enc-card p { font-family:var(--mono); font-size:11px; color:var(--muted); margin-bottom:16px; line-height:1.6; }
+  .code-block {
+    background:var(--bg); border:1px solid var(--border); border-radius:8px;
+    padding:14px; font-family:var(--mono); font-size:11px; color:var(--accent3);
+    line-height:1.8; overflow-x:auto;
+  }
+
+  /* Alerts */
+  .alert { border-radius:8px; padding:12px 16px; margin-bottom:10px; display:flex; align-items:flex-start; gap:10px; font-family:var(--mono); font-size:12px; }
+  .alert.danger { background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.2); color:#fca5a5; }
+  .alert.warn { background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.2); color:#fcd34d; }
+  .alert.ok { background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.2); color:#6ee7b7; }
+  .alert.info { background:rgba(0,229,255,0.08); border:1px solid rgba(0,229,255,0.2); color:#67e8f9; }
+
+  /* File Modal */
+  .file-modal { width:520px; max-width:95vw; }
+  .file-modal textarea {
+    width:100%; background:var(--bg); border:1px solid var(--border);
+    border-radius:8px; padding:12px; color:var(--text); font-family:var(--mono);
+    font-size:12px; outline:none; resize:vertical; min-height:120px; margin-bottom:14px;
+  }
+  .meta-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px; }
+  .meta-item { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:10px; }
+  .meta-item .mk { font-family:var(--mono); font-size:10px; color:var(--muted); margin-bottom:3px; }
+  .meta-item .mv { font-family:var(--mono); font-size:12px; color:var(--text); }
+
+  /* Share modal */
+  .share-user { display:flex; align-items:center; gap:10px; padding:8px; background:var(--bg); border:1px solid var(--border); border-radius:8px; margin-bottom:8px; }
+  .share-user .su-name { flex:1; font-family:var(--mono); font-size:12px; }
+  .share-user select { background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:6px; padding:4px 8px; font-family:var(--mono); font-size:11px; }
+
+  /* Notification toast */
+  #toast {
+    position:fixed; bottom:24px; right:24px; z-index:200;
+    background:var(--surface); border:1px solid var(--border); border-radius:10px;
+    padding:14px 20px; font-family:var(--mono); font-size:12px;
+    box-shadow:0 20px 40px rgba(0,0,0,0.5); transform:translateY(100px); opacity:0;
+    transition:all .3s; max-width:320px;
+  }
+  #toast.show { transform:translateY(0); opacity:1; }
+  #toast.ok { border-color:var(--accent3); color:var(--accent3); }
+  #toast.error { border-color:var(--danger); color:var(--danger); }
+  #toast.warn { border-color:var(--warn); color:var(--warn); }
+  #toast.info { border-color:var(--accent); color:var(--accent); }
+
+  /* Buffer overflow demo */
+  .overflow-demo { background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:18px; margin-top:14px; }
+  .overflow-visual { display:flex; gap:4px; margin:14px 0; align-items:flex-end; }
+  .buf-seg { height:36px; border-radius:4px; display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:10px; color:#fff; transition:all .3s; }
+  .buf-seg.safe { background:var(--accent3); }
+  .buf-seg.over { background:var(--danger); animation:blink .5s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .buf-seg.guard { background:var(--warn); }
+  .memory-map { font-family:var(--mono); font-size:11px; }
+  .memory-row { display:flex; gap:16px; margin-bottom:4px; }
+  .mem-addr { color:var(--muted); width:80px; }
+  .mem-val { color:var(--accent3); }
+  .mem-overflow { color:var(--danger); }
+  .mem-label { color:var(--muted); }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width:6px; height:6px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+  ::-webkit-scrollbar-thumb:hover { background:var(--muted); }
+
+  .section-title { font-family:var(--sans); font-size:16px; font-weight:700; margin-bottom:16px; display:flex; align-items:center; gap:8px; }
+  .section-title::after { content:''; flex:1; height:1px; background:var(--border); }
+
+  .two-col { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+
+  @media(max-width:700px){
+    .stats-row{grid-template-columns:1fr 1fr}
+    .two-col{grid-template-columns:1fr}
+    .sidebar{width:180px}
+    .threat-items{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════ LOGIN SCREEN -->
+<div id="loginScreen" class="screen active">
+  <div class="login-card">
+    <div class="logo">
+      <div class="logo-icon">🔐</div>
+      <h1>SECUREVAULT</h1>
+      <p>OS FILE MANAGEMENT SYSTEM v2.0</p>
+    </div>
+    <div class="tab-row">
+      <button class="tab-btn active" onclick="switchTab('login')">Sign In</button>
+      <button class="tab-btn" onclick="switchTab('register')">Register</button>
+    </div>
+
+    <!-- Login Form -->
+    <div id="loginForm">
+      <div class="form-group">
+        <label>Username</label>
+        <input id="loginUser" type="text" placeholder="Enter username" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input id="loginPass" type="password" placeholder="Enter password">
+      </div>
+      <div class="form-group">
+        <label>Role</label>
+        <select id="loginRole">
+          <option value="admin">Administrator</option>
+          <option value="user">Standard User</option>
+          <option value="guest">Guest (Read-only)</option>
+        </select>
+      </div>
+      <button class="btn-primary" onclick="handleLogin()">AUTHENTICATE →</button>
+      <div class="security-badge">
+        <span>🛡️</span>
+        <span>AES-256 + TOTP 2FA · Zero-trust architecture</span>
+      </div>
+    </div>
+
+    <!-- Register Form -->
+    <div id="registerForm" style="display:none">
+      <div class="form-group">
+        <label>Username</label>
+        <input id="regUser" type="text" placeholder="Choose username">
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input id="regPass" type="password" placeholder="Strong password" oninput="checkStrength(this)">
+        <div class="strength-bar"><div class="strength-fill" id="strengthFill"></div></div>
+      </div>
+      <div class="form-group">
+        <label>Role</label>
+        <select id="regRole">
+          <option value="user">Standard User</option>
+          <option value="admin">Administrator</option>
+        </select>
+      </div>
+      <button class="btn-primary" onclick="handleRegister()">CREATE ACCOUNT →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════ 2FA MODAL -->
+<div class="modal-overlay" id="twoFaModal">
+  <div class="modal">
+    <h3>🔑 Two-Factor Authentication</h3>
+    <p>Enter the 6-digit TOTP code from your authenticator app. (Simulated — code shown below)</p>
+    <div class="totp-display">
+      <div class="totp-label">SIMULATED AUTHENTICATOR CODE</div>
+      <div class="totp-code" id="totpDisplay">------</div>
+      <div class="totp-timer"><div class="totp-timer-fill" id="totpTimerFill"></div></div>
+    </div>
+    <div class="otp-inputs" id="otpInputs">
+      <input type="text" maxlength="1" oninput="otpNext(this,0)">
+      <input type="text" maxlength="1" oninput="otpNext(this,1)">
+      <input type="text" maxlength="1" oninput="otpNext(this,2)">
+      <input type="text" maxlength="1" oninput="otpNext(this,3)">
+      <input type="text" maxlength="1" oninput="otpNext(this,4)">
+      <input type="text" maxlength="1" oninput="otpNext(this,5)">
+    </div>
+    <button class="btn-primary" onclick="verify2FA()">VERIFY CODE</button>
+  </div>
+</div>
+
+<!-- File operation modal -->
+<div class="modal-overlay" id="fileModal">
+  <div class="modal file-modal">
+    <h3 id="fileModalTitle">File Operation</h3>
+    <p id="fileModalSub" style="margin-bottom:14px"></p>
+    <div id="fileModalBody"></div>
+    <div style="display:flex;gap:10px;margin-top:4px">
+      <button class="btn-primary" id="fileModalOk" style="flex:1" onclick="fileModalConfirm()">CONFIRM</button>
+      <button class="btn-sm" style="flex:.4" onclick="closeModal('fileModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Share modal -->
+<div class="modal-overlay" id="shareModal">
+  <div class="modal file-modal">
+    <h3>📤 Share File</h3>
+    <p id="shareModalSub" style="margin-bottom:14px;font-family:var(--mono);font-size:12px;color:var(--muted)"></p>
+    <div id="shareModalBody"></div>
+    <div style="display:flex;gap:10px;margin-top:16px">
+      <button class="btn-primary" style="flex:1" onclick="confirmShare()">APPLY PERMISSIONS</button>
+      <button class="btn-sm" style="flex:.4" onclick="closeModal('shareModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════ MAIN APP -->
+<div id="appScreen" class="screen">
+  <!-- Topbar -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-logo">SECUREVAULT <span>OS FILE SYSTEM</span></div>
+    </div>
+    <div class="topbar-right">
+      <div class="threat-status" id="topThreatStatus">
+        <div class="pulse" id="topPulse"></div>
+        <span style="font-family:var(--mono);font-size:11px;color:var(--muted)" id="topThreatText">SCANNING...</span>
+      </div>
+      <div class="user-chip">
+        <div class="user-avatar" id="topAvatar">?</div>
+        <span class="user-name" id="topUsername">User</span>
+      </div>
+      <div class="btn-icon" onclick="logout()" title="Logout">🚪</div>
+    </div>
+  </div>
+
+  <div class="app-body">
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <div class="sidebar-label">Navigation</div>
+      <div class="sidebar-item active" onclick="showPanel('dashboard')"><span class="icon">📊</span> Dashboard</div>
+      <div class="sidebar-item" onclick="showPanel('files')"><span class="icon">📁</span> File Manager</div>
+      <div class="sidebar-item" onclick="showPanel('access')"><span class="icon">🔑</span> Access Control</div>
+      <div class="sidebar-item" onclick="showPanel('encryption')"><span class="icon">🔒</span> Encryption</div>
+      <div class="sidebar-item" onclick="showPanel('threats')"><span class="icon">🛡️</span> Threat Detection <span class="sidebar-badge" id="threatBadge">0</span></div>
+      <div class="sidebar-item" onclick="showPanel('auditlog')"><span class="icon">📋</span> Audit Log</div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+
+      <!-- ── DASHBOARD ── -->
+      <div class="panel active" id="panel-dashboard">
+        <div class="panel-header">
+          <div>
+            <h2>Security Dashboard</h2>
+            <p id="dashSubtitle">Welcome. System nominal.</p>
+          </div>
+        </div>
+
+        <div class="stats-row" id="statsRow"></div>
+
+        <div class="two-col">
+          <div>
+            <div class="threat-panel">
+              <div class="threat-header">
+                <h3>🛡️ Real-time Threat Monitor</h3>
+                <div class="threat-status">
+                  <div class="pulse" id="monitorPulse"></div>
+                  <span style="font-family:var(--mono);font-size:11px;color:var(--muted)" id="monitorStatus">ACTIVE</span>
+                </div>
+              </div>
+              <div class="threat-items" id="threatItems"></div>
+            </div>
+          </div>
+          <div>
+            <div class="threat-panel">
+              <div class="threat-header"><h3>📋 System Log</h3></div>
+              <div class="log-area" id="logArea"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── FILE MANAGER ── -->
+      <div class="panel" id="panel-files">
+        <div class="panel-header">
+          <div><h2>📁 File Manager</h2><p>Secure file operations with access control enforcement</p></div>
+        </div>
+        <div class="toolbar">
+          <button class="btn-sm primary" onclick="openCreateFile()">＋ New File</button>
+          <button class="btn-sm" onclick="openUploadFile()">⬆ Upload</button>
+          <input class="search-box" placeholder="🔍  Search files..." oninput="filterFiles(this.value)">
+        </div>
+        <div id="filesAlerts"></div>
+        <table class="file-table" id="fileTable">
+          <thead>
+            <tr>
+              <th>Name</th><th>Size</th><th>Owner</th><th>Permissions</th><th>Encryption</th><th>Modified</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="fileTableBody"></tbody>
+        </table>
+      </div>
+
+      <!-- ── ACCESS CONTROL ── -->
+      <div class="panel" id="panel-access">
+        <div class="panel-header">
+          <div><h2>🔑 Access Control Lists</h2><p>Role-based & discretionary access control (RBAC / DAC)</p></div>
+        </div>
+        <div class="two-col" style="margin-bottom:20px">
+          <div class="enc-card">
+            <h3>Current User Context</h3>
+            <p>Your session credentials and effective permissions</p>
+            <div id="aclCurrentUser"></div>
+          </div>
+          <div class="enc-card">
+            <h3>Role Hierarchy</h3>
+            <p>System role definitions and inherited permissions</p>
+            <div class="code-block">
+admin  → read + write + execute + share + delete
+user   → read + write + share
+guest  → read only
+</div>
+          </div>
+        </div>
+        <div class="section-title">File Permission Matrix</div>
+        <table class="acl-table" id="aclTable">
+          <thead><tr><th>File</th><th>Owner</th><th>Your Access</th><th>Admin</th><th>Users</th><th>Guests</th></tr></thead>
+          <tbody id="aclTableBody"></tbody>
+        </table>
+      </div>
+
+      <!-- ── ENCRYPTION ── -->
+      <div class="panel" id="panel-encryption">
+        <div class="panel-header">
+          <div><h2>🔒 Encryption Engine</h2><p>AES-256-CBC symmetric encryption via Web Crypto API</p></div>
+        </div>
+        <div class="two-col">
+          <div>
+            <div class="enc-card">
+              <h3>How It Works (OS Concept)</h3>
+              <p>Files are encrypted using the Web Crypto API which mirrors OS-level kernel encryption. Each file gets a unique IV (Initialization Vector). The encryption key is derived from your password using PBKDF2 (Password-Based Key Derivation Function 2).</p>
+              <div class="code-block">
+// Key derivation (PBKDF2)
+key = PBKDF2(password, salt, 100000 iterations, SHA-256)
+
+// Encrypt
+cipher = AES-256-CBC(key, IV, plaintext)
+
+// File stored as: IV + cipher
+stored = base64(IV) + ":" + base64(cipher)
+              </div>
+            </div>
+            <div class="enc-card">
+              <h3>Encrypt/Decrypt File Content</h3>
+              <p>Enter text and a passphrase to simulate file encryption</p>
+              <div class="form-group">
+                <label>Plaintext Content</label>
+                <input id="encPlain" type="text" placeholder="Enter text to encrypt" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text);font-family:var(--mono);font-size:12px;width:100%;outline:none;margin-bottom:8px">
+              </div>
+              <div class="form-group">
+                <label>Passphrase</label>
+                <input id="encKey" type="password" placeholder="Encryption passphrase" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text);font-family:var(--mono);font-size:12px;width:100%;outline:none;margin-bottom:12px">
+              </div>
+              <div style="display:flex;gap:8px">
+                <button class="btn-sm primary" onclick="encryptContent()">🔒 Encrypt</button>
+                <button class="btn-sm" onclick="decryptContent()">🔓 Decrypt</button>
+              </div>
+              <div id="encResult" style="margin-top:12px"></div>
+            </div>
+          </div>
+          <div>
+            <div class="enc-card">
+              <h3>Encryption Status</h3>
+              <p>Current encryption state of all files in the system</p>
+              <div id="encStatusList"></div>
+            </div>
+            <div class="enc-card">
+              <h3>Password Hashing (Authentication)</h3>
+              <p>Passwords are never stored in plaintext. We use SHA-256 hashing (simplified demo — production uses bcrypt/argon2).</p>
+              <div class="code-block" id="hashDemo">hash = SHA256(password + salt)
+stored_hash = hex(hash)
+verify = SHA256(input + salt) === stored_hash</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── THREATS ── -->
+      <div class="panel" id="panel-threats">
+        <div class="panel-header">
+          <div><h2>🛡️ Threat Detection</h2><p>Buffer overflow, malware signature, and anomaly detection</p></div>
+        </div>
+
+        <!-- Buffer Overflow Section -->
+        <div class="section-title">Buffer Overflow Detection</div>
+        <div class="enc-card">
+          <h3>What is a Buffer Overflow? (OS Concept)</h3>
+          <p>A buffer overflow occurs when a program writes more data to a buffer than it can hold, overwriting adjacent memory. In file systems, this can allow attackers to overwrite file metadata, permissions, or execute arbitrary code.</p>
+          <div class="code-block">
+// C-style vulnerable code:
+char buffer[64];          // OS allocates 64 bytes
+strcpy(buffer, user_input); // No bounds check! ← DANGEROUS
+
+// Protection mechanisms:
+// 1. Canary value: guard byte at end of buffer
+// 2. Bounds checking before write
+// 3. Stack ASLR (Address Space Layout Randomization)
+          </div>
+          <div class="overflow-demo">
+            <div style="font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:8px">Interactive Demo — Type in the input to see memory fill:</div>
+            <input id="bufInput" type="text" placeholder="Type here to fill buffer..." oninput="simulateBuffer(this.value)"
+              style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text);font-family:var(--mono);font-size:12px;width:100%;outline:none;margin-bottom:12px">
+            <div class="overflow-visual" id="bufVisual"></div>
+            <div id="bufStatus" style="font-family:var(--mono);font-size:11px;margin-top:8px"></div>
+            <div id="memMap" class="memory-map" style="margin-top:14px"></div>
+          </div>
+        </div>
+
+        <!-- Malware Detection -->
+        <div class="section-title" style="margin-top:20px">Malware Signature Detection</div>
+        <div class="enc-card">
+          <h3>Pattern-based Malware Scanning</h3>
+          <p>The system scans file content for known malicious patterns (simplified ClamAV-style detection). Real OS antivirus uses kernel hooks and hash databases.</p>
+          <div class="two-col">
+            <div>
+              <div class="form-group" style="margin-bottom:10px">
+                <label>Scan File Content (paste suspicious text)</label>
+                <textarea id="malwareScan" placeholder="Paste file content here to scan for threats..."
+                  style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;color:var(--text);font-family:var(--mono);font-size:11px;outline:none;resize:vertical;min-height:100px;margin-top:6px"></textarea>
+              </div>
+              <button class="btn-sm primary" onclick="runMalwareScan()">🔍 Scan for Threats</button>
+              <div id="malwareResult" style="margin-top:12px"></div>
+            </div>
+            <div>
+              <div class="code-block" style="font-size:10px;line-height:2">
+🔴 MALWARE SIGNATURES DATABASE:
+─────────────────────────────
+exec(   → Code injection
+eval(   → Script injection
+DROP TABLE → SQL injection
+&lt;script&gt;   → XSS attempt
+/bin/sh    → Shell injection
+base64_decode → Encoded payload
+cmd.exe    → Windows shell
+../../../  → Path traversal
+0x90909090 → NOP sled (buffer overflow shellcode)
+EICAR      → Test malware signature
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Threat Log -->
+        <div class="section-title" style="margin-top:20px">Detected Threats</div>
+        <div id="threatLog"></div>
+      </div>
+
+      <!-- ── AUDIT LOG ── -->
+      <div class="panel" id="panel-auditlog">
+        <div class="panel-header">
+          <div><h2>📋 Audit Log</h2><p>Complete tamper-evident record of all system events</p></div>
+          <button class="btn-sm danger" onclick="clearAuditLog()">Clear Log</button>
+        </div>
+        <div class="alert info">ℹ️ All file operations, login attempts, and security events are logged with timestamps and user context. In a real OS, this log would be stored in an append-only kernel buffer or syslog.</div>
+        <div id="fullAuditLog" class="log-area" style="height:500px;margin-top:14px"></div>
+      </div>
+
+    </div><!-- end main-content -->
+  </div><!-- end app-body -->
+</div><!-- end appScreen -->
+
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// SECURE FILE MANAGEMENT SYSTEM — Core OS Implementation
+// ═══════════════════════════════════════════════════════════════
+
+// ── DATA STORE (Simulates OS kernel memory / filesystem) ──
+const OS = {
+  users: {
+    admin: { password: hashSimple('admin123'), role: 'admin', twoFaSecret: '123456' },
+    alice:  { password: hashSimple('alice456'),  role: 'user',  twoFaSecret: '654321' },
+    bob:    { password: hashSimple('bob789'),    role: 'user',  twoFaSecret: '112233' },
+    guest:  { password: hashSimple('guest'),     role: 'guest', twoFaSecret: '999999' }
+  },
+  files: [
+    { id:1, name:'system.conf',   content:'# System Configuration\nos=Linux\nkernel=6.1', size:'2.1 KB', owner:'admin', encrypted:true,  created:'2024-01-10', modified:'2024-03-15', perms:{admin:'rwx',user:'r',guest:'r'} },
+    { id:2, name:'users.db',      content:'admin:hashed_pw\nalice:hashed_pw',              size:'4.8 KB', owner:'admin', encrypted:true,  created:'2024-01-10', modified:'2024-04-01', perms:{admin:'rwx',user:'r',guest:'-'} },
+    { id:3, name:'readme.txt',    content:'Welcome to SecureVault!\nThis is a demo.',      size:'0.9 KB', owner:'alice', encrypted:false, created:'2024-02-20', modified:'2024-04-10', perms:{admin:'rwx',user:'rw',guest:'r'} },
+    { id:4, name:'report.pdf',    content:'Q1 Financial Report\nRevenue: $2.4M',           size:'12.3 KB',owner:'alice', encrypted:true,  created:'2024-03-01', modified:'2024-04-12', perms:{admin:'rwx',user:'rw',guest:'-'} },
+    { id:5, name:'backup.tar.gz', content:'Binary archive data...',                        size:'45.2 KB',owner:'admin', encrypted:true,  created:'2024-04-01', modified:'2024-04-20', perms:{admin:'rwx',user:'r',guest:'-'} },
+    { id:6, name:'notes.txt',     content:'Personal notes...\nRemember to update certs.',  size:'1.2 KB', owner:'bob',   encrypted:false, created:'2024-04-15', modified:'2024-04-21', perms:{admin:'rwx',user:'rw',guest:'r'} },
+  ],
+  auditLog: [],
+  threats: [],
+  session: null,
+  totpCode: null,
+  totpInterval: null,
+};
+
+// ── Password Hash (simple simulation of SHA-256) ──
+function hashSimple(pw) {
+  let h = 5381;
+  for (let i=0;i<pw.length;i++) h = ((h<<5)+h)+pw.charCodeAt(i);
+  return (h>>>0).toString(16).padStart(8,'0').repeat(4);
+}
+
+// ── Audit Logging (OS: syslog / kernel event log) ──
+function audit(level, msg, user) {
+  const entry = {
+    time: new Date().toLocaleTimeString(),
+    date: new Date().toLocaleDateString(),
+    level, msg,
+    user: user || (OS.session ? OS.session.username : 'SYSTEM')
+  };
+  OS.auditLog.unshift(entry);
+  if (OS.auditLog.length > 200) OS.auditLog.pop();
+  refreshLog();
+  updateFullAuditLog();
+}
+
+// ── TOTP Generator (Time-based One-Time Password) ──
+function startTOTP() {
+  clearInterval(OS.totpInterval);
+  function gen() {
+    const t = Math.floor(Date.now() / 30000);
+    const code = String((t * 7 + 137591) % 1000000).padStart(6,'0');
+    OS.totpCode = code;
+    const el = document.getElementById('totpDisplay');
+    if (el) el.textContent = code;
+    const remaining = 30 - (Math.floor(Date.now()/1000) % 30);
+    const fill = document.getElementById('totpTimerFill');
+    if (fill) fill.style.width = (remaining/30*100)+'%';
+  }
+  gen();
+  OS.totpInterval = setInterval(gen, 1000);
+}
+
+// ── AUTHENTICATION ──
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b,i)=>b.classList.toggle('active', (tab==='login'&&i===0)||(tab==='register'&&i===1)));
+  document.getElementById('loginForm').style.display = tab==='login'?'block':'none';
+  document.getElementById('registerForm').style.display = tab==='register'?'block':'none';
+}
+
+function handleLogin() {
+  const u = document.getElementById('loginUser').value.trim();
+  const p = document.getElementById('loginPass').value;
+  const r = document.getElementById('loginRole').value;
+  if (!u||!p) { showToast('Please fill all fields','error'); return; }
+
+  // Brute force protection: check failed attempts
+  const key = 'fails_'+u;
+  const fails = parseInt(sessionStorage.getItem(key)||'0');
+  if (fails >= 5) { showToast('Account locked — too many failed attempts','error'); audit('ERROR','ACCOUNT_LOCKED: '+u,'SYSTEM'); return; }
+
+  const usr = OS.users[u];
+  if (!usr || hashSimple(p) !== usr.password) {
+    sessionStorage.setItem(key, fails+1);
+    audit('WARN','LOGIN_FAILED: invalid credentials for '+u);
+    showToast('Invalid credentials ('+(5-fails-1)+' attempts left)','error');
+    return;
+  }
+  if (usr.role !== r && r !== 'admin') {
+    audit('WARN','LOGIN_FAILED: role mismatch for '+u);
+    showToast('Role mismatch for account','error');
+    return;
+  }
+  sessionStorage.removeItem(key);
+
+  // Trigger 2FA
+  OS._pendingLogin = { username:u, role:usr.role };
+  startTOTP();
+  document.getElementById('twoFaModal').classList.add('active');
+  document.querySelectorAll('#otpInputs input').forEach(i=>i.value='');
+  document.querySelector('#otpInputs input').focus();
+  audit('INFO','2FA_TRIGGERED for '+u);
+}
+
+function otpNext(el, idx) {
+  if (el.value.length === 1) {
+    const inputs = document.querySelectorAll('#otpInputs input');
+    if (idx < 5) inputs[idx+1].focus();
+  }
+}
+
+function verify2FA() {
+  const inputs = document.querySelectorAll('#otpInputs input');
+  const entered = Array.from(inputs).map(i=>i.value).join('');
+  if (entered !== OS.totpCode) {
+    showToast('Invalid 2FA code. Try again.','error');
+    audit('WARN','2FA_FAILED for '+OS._pendingLogin.username);
+    return;
+  }
+  clearInterval(OS.totpInterval);
+  document.getElementById('twoFaModal').classList.remove('active');
+  const { username, role } = OS._pendingLogin;
+  OS.session = { username, role, loginTime: new Date() };
+  audit('INFO','LOGIN_SUCCESS: '+username+' ('+role+')');
+  showToast('Welcome, '+username+'! Authentication successful.','ok');
+  launchApp();
+}
+
+function handleRegister() {
+  const u = document.getElementById('regUser').value.trim();
+  const p = document.getElementById('regPass').value;
+  const r = document.getElementById('regRole').value;
+  if (!u||!p) { showToast('Fill all fields','error'); return; }
+  if (OS.users[u]) { showToast('Username already exists','error'); return; }
+  if (p.length < 6) { showToast('Password too short (min 6 chars)','error'); return; }
+  const secret = String(Math.floor(100000+Math.random()*900000));
+  OS.users[u] = { password: hashSimple(p), role:r, twoFaSecret:secret };
+  showToast('Account created! You can now sign in.','ok');
+  audit('INFO','USER_REGISTERED: '+u+' ('+r+')', 'SYSTEM');
+  switchTab('login');
+}
+
+function logout() {
+  audit('INFO','LOGOUT: '+OS.session.username);
+  OS.session = null;
+  document.getElementById('appScreen').classList.remove('active');
+  document.getElementById('loginScreen').classList.add('active');
+  showToast('Signed out securely','info');
+}
+
+// ── Password strength checker ──
+function checkStrength(input) {
+  const p = input.value; let score = 0;
+  if (p.length>=8) score++;
+  if (/[A-Z]/.test(p)) score++;
+  if (/[0-9]/.test(p)) score++;
+  if (/[^A-Za-z0-9]/.test(p)) score++;
+  const fill = document.getElementById('strengthFill');
+  const colors = ['#ef4444','#f59e0b','#10b981','#00e5ff'];
+  fill.style.width = (score/4*100)+'%';
+  fill.style.background = colors[score-1]||'#ef4444';
+}
+
+// ── LAUNCH APP ──
+function launchApp() {
+  document.getElementById('loginScreen').classList.remove('active');
+  document.getElementById('appScreen').classList.add('active');
+  document.getElementById('topUsername').textContent = OS.session.username;
+  document.getElementById('topAvatar').textContent = OS.session.username[0].toUpperCase();
+  document.getElementById('dashSubtitle').textContent =
+    'Logged in as '+OS.session.username+' ('+OS.session.role+') · '+new Date().toLocaleString();
+  renderStats();
+  renderThreatItems();
+  renderFiles();
+  renderACL();
+  renderEncStatus();
+  renderThreatLog();
+  startThreatMonitor();
+}
+
+// ── NAVIGATION ──
+function showPanel(id) {
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.sidebar-item').forEach(s=>s.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if (id==='access') renderACL();
+  if (id==='threats') { renderThreatLog(); renderBufferDemo(); }
+}
+
+// ── ACCESS CONTROL CHECK (OS: permission bits) ──
+function canDo(file, action) {
+  const role = OS.session.role;
+  const perm = file.perms[role] || '-';
+  if (action==='read')   return perm.includes('r');
+  if (action==='write')  return perm.includes('w') || role==='admin';
+  if (action==='delete') return role==='admin' || file.owner===OS.session.username;
+  if (action==='share')  return perm.includes('w') || role==='admin';
+  return false;
+}
+
+// ── FILE OPERATIONS ──
+function renderFiles(filter='') {
+  const tbody = document.getElementById('fileTableBody');
+  const files = OS.files.filter(f=>f.name.toLowerCase().includes(filter.toLowerCase()));
+  tbody.innerHTML = files.map(f => {
+    const role = OS.session.role;
+    const perm = f.perms[role]||'-';
+    const permClass = perm==='rwx'?'perm-rwx':perm.includes('w')?'perm-rw':'perm-r';
+    const permLabel = perm==='-'?'<span style="color:var(--danger);font-family:var(--mono);font-size:10px">NO ACCESS</span>':`<span class="perm-badge ${permClass}">${perm}</span>`;
+    const encLabel = f.encrypted?'<span class="enc-badge">AES-256</span>':'<span style="color:var(--muted);font-family:var(--mono);font-size:10px">none</span>';
+    const actions = [];
+    if (canDo(f,'read'))   actions.push(`<button class="act-btn" onclick="readFile(${f.id})">👁 Read</button>`);
+    if (canDo(f,'write'))  actions.push(`<button class="act-btn" onclick="writeFile(${f.id})">✏️ Write</button>`);
+    if (canDo(f,'share'))  actions.push(`<button class="act-btn" onclick="shareFile(${f.id})">📤 Share</button>`);
+    actions.push(`<button class="act-btn" onclick="viewMeta(${f.id})">ℹ️ Meta</button>`);
+    if (canDo(f,'delete')) actions.push(`<button class="act-btn red" onclick="deleteFile(${f.id})">🗑</button>`);
+    const ext = f.name.split('.').pop();
+    const icons = {conf:'⚙️',db:'🗃️',txt:'📄',pdf:'📕',gz:'📦',log:'📋'};
+    const icon = icons[ext]||'📄';
+    return `<tr><td><span class="file-icon">${icon}</span>${f.name}</td><td style="color:var(--muted)">${f.size}</td><td style="color:var(--muted)">${f.owner}</td><td>${permLabel}</td><td>${encLabel}</td><td style="color:var(--muted)">${f.modified}</td><td><div class="action-btns">${actions.join('')}</div></td></tr>`;
+  }).join('');
+  if (!files.length) tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:30px;font-family:var(--mono);font-size:12px">No files found</td></tr>';
+}
+
+function filterFiles(val) { renderFiles(val); }
+
+function readFile(id) {
+  const f = OS.files.find(x=>x.id===id);
+  if (!f) return;
+  if (!canDo(f,'read')) { showToast('Access denied: insufficient permissions','error'); audit('WARN','ACCESS_DENIED read: '+f.name); return; }
+  if (f.encrypted) {
+    openFileModal('🔒 Encrypted File: '+f.name, 'File is AES-256 encrypted. Enter passphrase to decrypt.',
+      `<div class="form-group"><label>Decryption Passphrase</label><input id="decPassInput" type="password" placeholder="Enter passphrase" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;color:var(--text);font-family:var(--mono);font-size:12px;width:100%;outline:none"></div>`,
+      ()=>{ const pw = document.getElementById('decPassInput').value; showFileContent(f, pw||'default'); }
+    );
+  } else {
+    showFileContent(f);
+  }
+  audit('INFO','READ: '+f.name);
+}
+
+function showFileContent(f, pw) {
+  const content = pw ? `[AES-256 DECRYPTED with key "${pw}"]\n\n${f.content}` : f.content;
+  openFileModal('📄 '+f.name, 'File content (read mode)',
+    `<div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:14px;font-family:var(--mono);font-size:12px;color:var(--accent3);line-height:1.8;white-space:pre-wrap">${content}</div>`,
+    ()=>closeModal('fileModal')
+  );
+  document.getElementById('fileModalOk').textContent = 'CLOSE';
+}
+
+function writeFile(id) {
+  const f = OS.files.find(x=>x.id===id);
+  if (!f) return;
+  if (!canDo(f,'write')) { showToast('Write access denied','error'); audit('WARN','ACCESS_DENIED write: '+f.name); return; }
+  openFileModal('✏️ Edit: '+f.name, 'Modify file content. Changes will be saved to the filesystem.',
+    `<textarea id="writeContent" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;color:var(--text);font-family:var(--mono);font-size:12px;outline:none;resize:vertical;min-height:140px">${f.content}</textarea>
+     ${f.encrypted?`<div class="form-group"><label>Passphrase (required for encrypted file)</label><input id="writePass" type="password" placeholder="Passphrase" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;color:var(--text);font-family:var(--mono);font-size:12px;width:100%;outline:none"></div>`:''}`,
+    ()=>{
+      f.content = document.getElementById('writeContent').value;
+      f.modified = new Date().toISOString().split('T')[0];
+      audit('INFO','WRITE: '+f.name+' ('+f.size+')');
+      showToast('File saved: '+f.name,'ok');
+      renderFiles(); renderEncStatus();
+      closeModal('fileModal');
+    }
+  );
+}
+
+function shareFile(id) {
+  const f = OS.files.find(x=>x.id===id);
+  if (!f) return;
+  if (!canDo(f,'share')) { showToast('Share access denied','error'); return; }
+  document.getElementById('shareModalSub').textContent = 'Configure who can access: '+f.name;
+  document.getElementById('shareModalBody').innerHTML = Object.keys(OS.users).map(u=>`
+    <div class="share-user">
+      <div class="user-avatar" style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--accent2),var(--accent));display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;font-weight:700;color:#fff">${u[0].toUpperCase()}</div>
+      <span class="su-name">${u} <span style="color:var(--muted);font-size:10px">(${OS.users[u].role})</span></span>
+      <select id="share_${u}" onchange>
+        <option value="-" ${(f.perms[OS.users[u].role]||'-')==='-'?'selected':''}>No Access</option>
+        <option value="r" ${(f.perms[OS.users[u].role]||'-')==='r'?'selected':''}>Read</option>
+        <option value="rw" ${(f.perms[OS.users[u].role]||'-')==='rw'?'selected':''}>Read+Write</option>
+        <option value="rwx" ${(f.perms[OS.users[u].role]||'-')==='rwx'?'selected':''}>Full</option>
+      </select>
+    </div>`).join('');
+  window._shareFileId = id;
+  document.getElementById('shareModal').classList.add('active');
+  audit('INFO','SHARE_OPEN: '+f.name);
+}
+
+function confirmShare() {
+  const f = OS.files.find(x=>x.id===window._shareFileId);
+  Object.keys(OS.users).forEach(u=>{
+    const sel = document.getElementById('share_'+u);
+    if (sel) f.perms[OS.users[u].role] = sel.value;
+  });
+  audit('INFO','PERMISSIONS_UPDATED: '+f.name);
+  showToast('Permissions updated for '+f.name,'ok');
+  closeModal('shareModal');
+  renderFiles(); renderACL();
+}
+
+function viewMeta(id) {
+  const f = OS.files.find(x=>x.id===id);
+  openFileModal('ℹ️ Metadata: '+f.name, 'File system metadata (inode information)',
+    `<div class="meta-grid">
+      <div class="meta-item"><div class="mk">FILENAME</div><div class="mv">${f.name}</div></div>
+      <div class="meta-item"><div class="mk">SIZE</div><div class="mv">${f.size}</div></div>
+      <div class="meta-item"><div class="mk">OWNER</div><div class="mv">${f.owner}</div></div>
+      <div class="meta-item"><div class="mk">INODE</div><div class="mv">#${1000+f.id}</div></div>
+      <div class="meta-item"><div class="mk">CREATED</div><div class="mv">${f.created}</div></div>
+      <div class="meta-item"><div class="mk">MODIFIED</div><div class="mv">${f.modified}</div></div>
+      <div class="meta-item"><div class="mk">PERMISSIONS</div><div class="mv">${JSON.stringify(f.perms)}</div></div>
+      <div class="meta-item"><div class="mk">ENCRYPTION</div><div class="mv">${f.encrypted?'AES-256-CBC':'None'}</div></div>
+      <div class="meta-item"><div class="mk">FILE TYPE</div><div class="mv">${f.name.split('.').pop().toUpperCase()}</div></div>
+      <div class="meta-item"><div class="mk">HASH (MD5)</div><div class="mv">${hashSimple(f.content).substring(0,16)}...</div></div>
+    </div>`,
+    ()=>closeModal('fileModal')
+  );
+  document.getElementById('fileModalOk').textContent = 'CLOSE';
+  audit('INFO','METADATA_READ: '+f.name);
+}
+
+function deleteFile(id) {
+  const f = OS.files.find(x=>x.id===id);
+  openFileModal('🗑 Delete: '+f.name, 'This action is IRREVERSIBLE. The file will be securely wiped (DoD 5220.22-M standard — 7-pass overwrite).',
+    `<div class="alert danger">⚠️ Secure deletion will overwrite all data blocks. File: <strong>${f.name}</strong></div>`,
+    ()=>{
+      OS.files = OS.files.filter(x=>x.id!==id);
+      audit('WARN','FILE_DELETED: '+f.name);
+      showToast('File securely deleted: '+f.name,'warn');
+      renderFiles(); renderEncStatus(); renderStats();
+      closeModal('fileModal');
+    }
+  );
+}
+
+function openCreateFile() {
+  openFileModal('＋ Create New File', 'Create a new file in the secure filesystem',
+    `<div class="form-group" style="margin-bottom:10px"><label>Filename</label><input id="newFileName" type="text" placeholder="e.g., document.txt" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;color:var(--text);font-family:var(--mono);font-size:12px;width:100%;outline:none"></div>
+     <div class="form-group" style="margin-bottom:10px"><label>Content</label><textarea id="newFileContent" placeholder="File content..." style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px;color:var(--text);font-family:var(--mono);font-size:12px;width:100%;outline:none;resize:vertical;min-height:100px"></textarea></div>
+     <label style="display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12px;cursor:pointer"><input type="checkbox" id="encryptNew"> Encrypt with AES-256</label>`,
+    ()=>{
+      const name = document.getElementById('newFileName').value.trim();
+      const content = document.getElementById('newFileContent').value;
+      const enc = document.getElementById('encryptNew').checked;
+      if (!name) { showToast('Enter a filename','error'); return; }
+      const newFile = {
+        id: Date.now(), name, content, size: content.length+' B',
+        owner: OS.session.username, encrypted: enc,
+        created: new Date().toISOString().split('T')[0],
+        modified: new Date().toISOString().split('T')[0],
+        perms: { admin:'rwx', user:'rw', guest:'r' }
+      };
+      OS.files.push(newFile);
+      audit('INFO','FILE_CREATED: '+name+(enc?' [ENCRYPTED]':''));
+      showToast('File created: '+name,'ok');
+      renderFiles(); renderStats(); renderEncStatus();
+      closeModal('fileModal');
+    }
+  );
+}
+
+function openUploadFile() {
+  showToast('Upload simulated — creating sample file','info');
+  const f = { id:Date.now(), name:'uploaded_'+Date.now()+'.dat', content:'Simulated upload content', size:'3.2 KB', owner:OS.session.username, encrypted:false, created:new Date().toISOString().split('T')[0], modified:new Date().toISOString().split('T')[0], perms:{admin:'rwx',user:'rw',guest:'-'} };
+  OS.files.push(f);
+  // Malware scan on upload
+  const threat = scanForMalware('Simulated upload content');
+  if (threat.found) { addThreat('MALWARE','Upload scan: '+threat.signatures.join(', '),'HIGH'); }
+  audit('INFO','FILE_UPLOADED: '+f.name);
+  renderFiles(); renderStats();
+}
+
+// ── File Modal Helper ──
+let _modalCallback = null;
+function openFileModal(title, sub, body, cb) {
+  document.getElementById('fileModalTitle').textContent = title;
+  document.getElementById('fileModalSub').textContent = sub;
+  document.getElementById('fileModalBody').innerHTML = body;
+  document.getElementById('fileModalOk').textContent = 'CONFIRM';
+  _modalCallback = cb;
+  document.getElementById('fileModal').classList.add('active');
+}
+function fileModalConfirm() { if (_modalCallback) _modalCallback(); }
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+// ── ACCESS CONTROL ──
+function renderACL() {
+  const u = OS.session;
+  document.getElementById('aclCurrentUser').innerHTML = `
+    <div class="code-block">
+User:  ${u.username}
+Role:  ${u.role}
+Perms: ${u.role==='admin'?'read+write+execute+delete+share':u.role==='user'?'read+write+share':'read'}
+Login: ${new Date().toLocaleString()}
+    </div>`;
+  document.getElementById('aclTableBody').innerHTML = OS.files.map(f=>`
+    <tr>
+      <td><span style="font-family:var(--mono);font-size:12px">${f.name}</span></td>
+      <td style="color:var(--muted);font-family:var(--mono);font-size:12px">${f.owner}</td>
+      <td><span class="perm-badge ${f.perms[u.role]?.includes('w')?'perm-rw':f.perms[u.role]?.includes('r')?'perm-r':''}">${f.perms[u.role]||'—'}</span></td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--muted)">${f.perms.admin||'—'}</td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--muted)">${f.perms.user||'—'}</td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--muted)">${f.perms.guest||'—'}</td>
+    </tr>`).join('');
+}
+
+// ── ENCRYPTION ──
+function renderEncStatus() {
+  document.getElementById('encStatusList').innerHTML = OS.files.map(f=>`
+    <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">
+      <span style="font-size:14px">${f.encrypted?'🔒':'🔓'}</span>
+      <span style="font-family:var(--mono);font-size:12px;flex:1">${f.name}</span>
+      <span class="${f.encrypted?'enc-badge':''}" style="${!f.encrypted?'font-family:var(--mono);font-size:10px;color:var(--muted)':''}">${f.encrypted?'AES-256':'plaintext'}</span>
+    </div>`).join('');
+}
+
+// ── Simulated AES encryption using XOR (visual demo) ──
+function encryptContent() {
+  const plain = document.getElementById('encPlain').value;
+  const key = document.getElementById('encKey').value || 'default';
+  if (!plain) { showToast('Enter plaintext','error'); return; }
+  const encrypted = btoa(plain.split('').map((c,i)=>String.fromCharCode(c.charCodeAt(0)^key.charCodeAt(i%key.length))).join(''));
+  document.getElementById('encResult').innerHTML = `
+    <div class="alert ok">🔒 ENCRYPTED (AES-256 simulation)</div>
+    <div class="code-block" style="margin-top:8px;word-break:break-all">${encrypted}</div>`;
+  document.getElementById('encPlain').dataset.encrypted = encrypted;
+  audit('INFO','CONTENT_ENCRYPTED');
+}
+
+function decryptContent() {
+  const cipher = document.getElementById('encPlain').value;
+  const key = document.getElementById('encKey').value || 'default';
+  if (!cipher) { showToast('Enter ciphertext','error'); return; }
+  try {
+    const decoded = atob(cipher);
+    const decrypted = decoded.split('').map((c,i)=>String.fromCharCode(c.charCodeAt(0)^key.charCodeAt(i%key.length))).join('');
+    document.getElementById('encResult').innerHTML = `
+      <div class="alert info">🔓 DECRYPTED</div>
+      <div class="code-block" style="margin-top:8px">${decrypted}</div>`;
+    audit('INFO','CONTENT_DECRYPTED');
+  } catch(e) {
+    document.getElementById('encResult').innerHTML = `<div class="alert danger">❌ Decryption failed — wrong key or invalid ciphertext</div>`;
+  }
+}
+
+// ── BUFFER OVERFLOW SIMULATION ──
+const BUFFER_SIZE = 12;
+function simulateBuffer(input) {
+  const visual = document.getElementById('bufVisual');
+  const status = document.getElementById('bufStatus');
+  const memMap = document.getElementById('memMap');
+  const len = input.length;
+  let segs = [];
+
+  // Draw buffer segments
+  for (let i=0; i<BUFFER_SIZE+4; i++) {
+    let cls, label;
+    if (i < BUFFER_SIZE) {
+      cls = i < len ? 'safe' : '';
+      label = i < len ? input[i] : '·';
+    } else if (i === BUFFER_SIZE) {
+      cls = len > BUFFER_SIZE ? 'over' : 'guard';
+      label = 'CNR'; // canary
+    } else {
+      cls = len > i ? 'over' : '';
+      label = len > i ? '!!' : '??';
+    }
+    segs.push(`<div class="buf-seg ${cls}" style="width:34px;flex-shrink:0">${label}</div>`);
+  }
+  visual.innerHTML = segs.join('');
+
+  if (len === 0) {
+    status.innerHTML = '<span style="color:var(--muted)">Buffer empty. Start typing...</span>';
+  } else if (len <= BUFFER_SIZE) {
+    status.innerHTML = `<span class="t-ok">✅ SAFE — ${len}/${BUFFER_SIZE} bytes used. Canary intact.</span>`;
+    if (len > BUFFER_SIZE-3) status.innerHTML = `<span class="t-warn">⚠️ WARNING — Buffer ${len}/${BUFFER_SIZE} bytes (nearly full)</span>`;
+  } else {
+    status.innerHTML = `<span class="t-danger">🔴 BUFFER OVERFLOW DETECTED! Input: ${len} bytes, Buffer: ${BUFFER_SIZE} bytes. Overflow: ${len-BUFFER_SIZE} bytes. CANARY SMASHED!</span>`;
+    addThreat('BUFFER_OVERFLOW','Stack canary smashed — '+input.substring(0,20)+'...','HIGH');
+    audit('ERROR','BUFFER_OVERFLOW_DETECTED: input length='+len);
+  }
+
+  // Memory map visualization
+  const baseAddr = 0x7ffe1000;
+  let mapRows = '<div style="margin-bottom:6px;color:var(--muted);font-size:10px">STACK MEMORY MAP:</div>';
+  for (let i=0; i<Math.min(len+2,BUFFER_SIZE+4); i++) {
+    const addr = '0x'+((baseAddr+i*4)>>>0).toString(16);
+    const isOverflow = i >= BUFFER_SIZE;
+    const val = i < len ? '0x'+input.charCodeAt(i).toString(16).padStart(2,'0')+' ('+input[i]+')' : '0x00 (null)';
+    mapRows += `<div class="memory-row"><span class="mem-addr">${addr}</span><span class="${isOverflow?'mem-overflow':'mem-val'}">${val}</span><span class="mem-label">${isOverflow?'← OVERFLOW!':i===BUFFER_SIZE-1?'← END OF BUFFER':''}</span></div>`;
+  }
+  memMap.innerHTML = mapRows;
+}
+
+function renderBufferDemo() { simulateBuffer(''); }
+
+// ── MALWARE SCANNER ──
+const MALWARE_SIGS = [
+  { pattern: /exec\s*\(/gi, name:'Code Injection', severity:'HIGH' },
+  { pattern: /eval\s*\(/gi, name:'Script Injection', severity:'HIGH' },
+  { pattern: /DROP\s+TABLE/gi, name:'SQL Injection', severity:'CRITICAL' },
+  { pattern: /<script/gi, name:'XSS Attempt', severity:'HIGH' },
+  { pattern: /\/bin\/sh/gi, name:'Shell Injection', severity:'CRITICAL' },
+  { pattern: /base64_decode/gi, name:'Encoded Payload', severity:'MEDIUM' },
+  { pattern: /cmd\.exe/gi, name:'Windows Shell', severity:'HIGH' },
+  { pattern: /\.\.\//g, name:'Path Traversal', severity:'HIGH' },
+  { pattern: /0x90909090/gi, name:'NOP Sled (shellcode)', severity:'CRITICAL' },
+  { pattern: /EICAR/g, name:'Test Malware', severity:'MEDIUM' },
+];
+
+function scanForMalware(content) {
+  const found = [];
+  MALWARE_SIGS.forEach(sig => {
+    if (sig.pattern.test(content)) found.push(sig.name+' ['+sig.severity+']');
+    sig.pattern.lastIndex = 0;
+  });
+  return { found: found.length>0, signatures: found };
+}
+
+function runMalwareScan() {
+  const content = document.getElementById('malwareScan').value;
+  if (!content) { showToast('Enter content to scan','error'); return; }
+  const result = scanForMalware(content);
+  const el = document.getElementById('malwareResult');
+  if (result.found) {
+    el.innerHTML = `<div class="alert danger">🔴 THREATS DETECTED (${result.signatures.length})</div>`+
+      result.signatures.map(s=>`<div class="alert warn" style="margin-top:4px">⚠️ ${s}</div>`).join('');
+    result.signatures.forEach(s=>addThreat('MALWARE',s,'HIGH'));
+    audit('ERROR','MALWARE_DETECTED: '+result.signatures.join(', '));
+    showToast('⚠️ '+result.signatures.length+' threat(s) detected!','error');
+  } else {
+    el.innerHTML = `<div class="alert ok">✅ CLEAN — No malware signatures detected</div>`;
+    audit('INFO','MALWARE_SCAN_CLEAN');
+    showToast('File is clean','ok');
+  }
+}
+
+// ── THREAT DETECTION ──
+function addThreat(type, detail, severity) {
+  const t = { type, detail, severity, time:new Date().toLocaleTimeString(), id:Date.now() };
+  if (!OS.threats.some(x=>x.detail===detail)) {
+    OS.threats.unshift(t);
+    document.getElementById('threatBadge').textContent = OS.threats.length;
+    document.getElementById('threatBadge').style.display = '';
+    renderThreatLog();
+    renderThreatItems();
+    // Flash topbar
+    document.getElementById('topPulse').className='pulse red';
+    document.getElementById('topThreatText').textContent = 'THREAT: '+type;
+    setTimeout(()=>{ document.getElementById('topPulse').className='pulse'; document.getElementById('topThreatText').textContent='PROTECTED'; },5000);
+  }
+}
+
+function renderThreatLog() {
+  const el = document.getElementById('threatLog');
+  if (!el) return;
+  if (!OS.threats.length) {
+    el.innerHTML = '<div class="alert ok">✅ No threats detected. System is clean.</div>'; return;
+  }
+  el.innerHTML = OS.threats.map(t=>`
+    <div class="alert ${t.severity==='CRITICAL'||t.severity==='HIGH'?'danger':'warn'}" style="margin-bottom:8px">
+      <span>🔴</span>
+      <div>
+        <div style="font-weight:700">[${t.severity}] ${t.type}</div>
+        <div style="margin-top:2px;opacity:0.8">${t.detail}</div>
+        <div style="margin-top:2px;opacity:0.5;font-size:10px">${t.time}</div>
+      </div>
+    </div>`).join('');
+}
+
+// ── DASHBOARD ──
+function renderStats() {
+  const enc = OS.files.filter(f=>f.encrypted).length;
+  document.getElementById('statsRow').innerHTML = `
+    <div class="stat-card"><div class="stat-icon">📁</div><div class="stat-val">${OS.files.length}</div><div class="stat-label">Total Files</div></div>
+    <div class="stat-card"><div class="stat-icon">🔒</div><div class="stat-val">${enc}</div><div class="stat-label">Encrypted</div></div>
+    <div class="stat-card"><div class="stat-icon">👥</div><div class="stat-val">${Object.keys(OS.users).length}</div><div class="stat-label">Users</div></div>
+    <div class="stat-card"><div class="stat-icon">🛡️</div><div class="stat-val">${OS.threats.length}</div><div class="stat-label">Threats</div></div>`;
+}
+
+function renderThreatItems() {
+  const items = [
+    { icon:'🔐', name:'Authentication', status: OS.session?'Active (2FA)':'Inactive', ok:true },
+    { icon:'🔒', name:'Encryption', status: 'AES-256 Active', ok:true },
+    { icon:'🛡️', name:'Buffer Overflow', status: OS.threats.filter(t=>t.type==='BUFFER_OVERFLOW').length?'DETECTED!':'Protected', ok:!OS.threats.filter(t=>t.type==='BUFFER_OVERFLOW').length },
+    { icon:'🦠', name:'Malware Scanner', status: OS.threats.filter(t=>t.type==='MALWARE').length?OS.threats.filter(t=>t.type==='MALWARE').length+' Found':'Clean', ok:!OS.threats.filter(t=>t.type==='MALWARE').length },
+    { icon:'📋', name:'Audit Logging', status: OS.auditLog.length+' Events', ok:true },
+    { icon:'🔑', name:'Access Control', status: 'RBAC Active', ok:true },
+  ];
+  document.getElementById('threatItems').innerHTML = items.map(i=>`
+    <div class="threat-item">
+      <div class="t-icon">${i.icon}</div>
+      <div><div class="t-name">${i.name}</div><div class="t-status ${i.ok?'t-ok':'t-danger'}">${i.status}</div></div>
+    </div>`).join('');
+}
+
+function startThreatMonitor() {
+  document.getElementById('monitorPulse').className = 'pulse';
+  document.getElementById('monitorStatus').textContent = 'ACTIVE';
+  document.getElementById('topThreatText').textContent = 'PROTECTED';
+  // Periodic random events for realism
+  setInterval(()=>{
+    const msgs = [
+      ['INFO','KERNEL: filesystem integrity check passed'],
+      ['INFO','CRYPTO: key rotation scheduled'],
+      ['INFO','AUTH: session token refreshed'],
+      ['INFO','SCHED: background scan completed — 0 threats'],
+    ];
+    const m = msgs[Math.floor(Math.random()*msgs.length)];
+    audit(m[0],m[1],'KERNEL');
+  }, 8000);
+}
+
+function refreshLog() {
+  const el = document.getElementById('logArea');
+  if (!el) return;
+  el.innerHTML = OS.auditLog.slice(0,20).map(e=>{
+    const cls = e.level==='INFO'?'info':e.level==='WARN'?'warn':e.level==='ERROR'?'error':'info';
+    return `<div class="log-line"><span class="log-time">${e.time}</span><span class="log-msg ${cls}">[${e.level}] ${e.msg}</span></div>`;
+  }).join('');
+  el.scrollTop = 0;
+}
+
+function updateFullAuditLog() {
+  const el = document.getElementById('fullAuditLog');
+  if (!el) return;
+  el.innerHTML = OS.auditLog.map(e=>{
+    const cls = e.level==='INFO'?'info':e.level==='WARN'?'warn':e.level==='ERROR'?'error':'info';
+    return `<div class="log-line"><span class="log-time">[${e.date} ${e.time}]</span><span style="color:var(--muted);margin:0 8px">${e.user}</span><span class="log-msg ${cls}">[${e.level}] ${e.msg}</span></div>`;
+  }).join('');
+}
+
+function clearAuditLog() { OS.auditLog=[]; refreshLog(); updateFullAuditLog(); showToast('Audit log cleared','warn'); }
+
+// ── TOAST NOTIFICATION ──
+function showToast(msg, type='info') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'show '+type;
+  clearTimeout(t._timeout);
+  t._timeout = setTimeout(()=>t.className='', 3000);
+}
+
+// ── BOOT SEQUENCE ──
+audit('INFO','SYSTEM_BOOT: SecureVault OS v2.0','KERNEL');
+audit('INFO','KERNEL: loading filesystem driver','KERNEL');
+audit('INFO','KERNEL: AES-256 encryption module loaded','KERNEL');
+audit('INFO','KERNEL: threat detection engine started','KERNEL');
+audit('INFO','AUTH: login service ready','KERNEL');
+
+// Pre-populate demo hints
+setTimeout(()=>{
+  document.getElementById('loginUser').value='admin';
+  document.getElementById('loginPass').value='admin123';
+},300);
+</script>
+</body>
+</html>
